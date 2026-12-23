@@ -1,21 +1,23 @@
+
 from langchain_ollama import ChatOllama
 from langchain_openai import ChatOpenAI
-from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from dotenv import load_dotenv
+from openai import APIError
+import httpx
 
-# Load environment variables
 load_dotenv()
 
-# Create prompt template
+# Prompt with conversation history
 prompt = ChatPromptTemplate.from_messages([
     ("system", "You are a helpful AI assistant. Answer clearly and accurately."),
+    MessagesPlaceholder(variable_name="chat_history"),
     ("human", "{question}")
 ])
 
 
-def get_answer(question, model_type="ollama"):
+def get_answer(question, model_type="ollama", chat_history=None):
 
-    # Select model
     if model_type.lower() == "openai":
         llm = ChatOpenAI(
             model="gpt-4o-mini",
@@ -29,18 +31,27 @@ def get_answer(question, model_type="ollama"):
         )
 
     else:
-        raise ValueError("Invalid model type. Choose openai or ollama.")
+        raise ValueError("Choose openai or ollama.")
 
-    # Create chain
     chain = prompt | llm
 
-    # Generate answer
-    response = chain.invoke({"question": question})
+    try:
+        response = chain.invoke({
+            "question": question,
+            "chat_history": chat_history or []
+        })
+        return response.content
 
-    return response.content
+    except (APIError, httpx.HTTPError) as e:
+        if model_type.lower() == "openai":
+            return (
+                "OpenAI API unavailable. Check your API credits. "
+                f"Error: {e}"
+            )
+
+        return f"Ollama error: {e}"
 
 
-# Test Ollama model
 if __name__ == "__main__":
 
     test_question = "What is Machine Learning?"
